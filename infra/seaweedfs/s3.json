@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "claims-service",
+      "credentials": [
+        { "accessKey": "claims", "secretKey": "claims-secret-change-me" }
+      ],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    }
+  ]
+}

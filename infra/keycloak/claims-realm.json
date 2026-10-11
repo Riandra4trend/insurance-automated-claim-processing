@@ -1,0 +1,67 @@
+{
+  "realm": "claims",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 1800,
+  "ssoSessionIdleTimeout": 28800,
+  "roles": {
+    "realm": [
+      { "name": "policyholder", "description": "Policyholder (claim portal)" },
+      { "name": "officer", "description": "Claims officer" },
+      { "name": "supervisor", "description": "Claims supervisor - approves above officer authority, signs off declines" },
+      { "name": "committee", "description": "Claims committee - approves above supervisor authority" },
+      { "name": "siu", "description": "Special investigation unit" },
+      { "name": "surveyor", "description": "Surveyor / adjuster" },
+      { "name": "admin", "description": "Claims operations admin (rules, checklists, authority limits)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "claims-web",
+      "name": "Claim triage web app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:8080/*", "http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:8080", "http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/*##http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "claims-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "claims-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    { "username": "siti", "enabled": true, "firstName": "Siti", "lastName": "Rahayu", "email": "siti@example.com", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["policyholder"] },
+    { "username": "officer", "enabled": true, "firstName": "Andi", "lastName": "Pratama", "email": "officer@claims.local", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["officer"] },
+    { "username": "supervisor", "enabled": true, "firstName": "Rina", "lastName": "Wijaya", "email": "supervisor@claims.local", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["supervisor"] },
+    { "username": "committee", "enabled": true, "firstName": "Komite", "lastName": "Klaim", "email": "committee@claims.local", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["committee"] },
+    { "username": "siu", "enabled": true, "firstName": "Agus", "lastName": "Setiawan", "email": "siu@claims.local", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["siu"] },
+    { "username": "surveyor", "enabled": true, "firstName": "Joko", "lastName": "Susilo", "email": "surveyor@claims.local", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["surveyor"] },
+    { "username": "admin", "enabled": true, "firstName": "Admin", "lastName": "Klaim", "email": "admin@claims.local", "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "demo1234", "temporary": false }], "realmRoles": ["admin"] }
+  ]
+}

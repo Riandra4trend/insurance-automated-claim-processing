@@ -1,0 +1,13 @@
+# Training / evaluation environment (GPU recommended). Install on top of the backend package:
+#   pip install -e ../backend[ml,fraud] && pip install -r requirements.txt
+torch>=2.4
+torchvision>=0.19
+transformers>=4.49
+rfdetr>=1.3
+supervision>=0.25
+pycocotools>=2.0.8
+scikit-learn>=1.5
+lightgbm>=4.5
+shap>=0.46
+pandas>=2.2
+tqdm>=4.66

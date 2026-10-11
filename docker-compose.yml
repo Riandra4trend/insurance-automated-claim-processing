@@ -1,0 +1,156 @@
+# Reference deployment. Default stack: postgres (pgvector) + seaweedfs (S3) + api + worker + frontend.
+# Optional profiles:  --profile keycloak   (OIDC login; set AUTH_MODE=keycloak)
+#                     --profile temporal   (Temporal orchestration; set PIPELINE_BACKEND=temporal)
+#                     --profile llm        (LiteLLM gateway -> Gemini paid tier / self-hosted Qwen3.5)
+#                     --profile gpu        (vLLM Qwen3.5 + PaddleOCR-VL-1.6 serving; needs NVIDIA GPUs)
+name: claim-triage
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://claims:${POSTGRES_PASSWORD:-claims}@postgres:5432/claims
+  STORAGE_BACKEND: s3
+  S3_ENDPOINT_URL: http://seaweedfs:8333
+  S3_BUCKET: claims
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-claims}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-claims-secret-change-me}
+  TEMPORAL_ADDRESS: temporal:7233
+  CORS_ORIGINS: '["http://localhost:8080"]'
+  PUBLIC_WEB_URL: http://localhost:8080
+  EMBEDDED_WORKER: "false"
+  AUTO_CREATE_SCHEMA: "false"   # schema via Alembic migrations (api runs them before starting)
+
+x-backend: &backend
+  build: ./backend
+  image: claim-triage-backend:latest
+  env_file:
+    - path: .env
+      required: false
+  environment: *backend-env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    seaweedfs:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: claims
+      POSTGRES_USER: claims
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-claims}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports: ["55432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claims -d claims"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    command: server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json -volume.max=0
+    volumes:
+      - seaweed:/data
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    ports: ["8333:8333"]
+
+  api:
+    <<: *backend
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers"]
+    ports: ["${API_PORT:-8000}:8000"]
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.pipeline.worker"]
+    environment:
+      <<: *backend-env
+      SEED_ON_STARTUP: "false"
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: 2
+
+  frontend:
+    build: ./frontend
+    ports: ["${WEB_PORT:-8080}:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ optional
+  keycloak:
+    profiles: ["keycloak"]
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-change-me}
+    volumes:
+      - ./infra/keycloak/claims-realm.json:/opt/keycloak/data/import/claims-realm.json:ro
+    ports: ["8180:8080"]
+
+  temporal:
+    profiles: ["temporal"]
+    image: temporalio/auto-setup:latest
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: claims
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-claims}
+      POSTGRES_SEEDS: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["7233:7233"]
+
+  temporal-ui:
+    profiles: ["temporal"]
+    image: temporalio/ui:latest
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports: ["8233:8080"]
+
+  temporal-worker:
+    profiles: ["temporal"]
+    <<: *backend
+    command: ["python", "-m", "app.pipeline.temporal_app"]
+    healthcheck:
+      disable: true
+
+  litellm:
+    profiles: ["llm"]
+    image: ghcr.io/berriai/litellm:main-stable
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./infra/litellm/config.yaml:/app/config.yaml:ro
+    ports: ["4000:4000"]
+
+  vllm:
+    profiles: ["gpu"]
+    image: vllm/vllm-openai:latest
+    command: ["--model", "${QWEN_MODEL:-Qwen/Qwen3.5-7B-Instruct}", "--served-model-name", "qwen3.5", "--max-model-len", "32768"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    volumes: ["hf-cache:/root/.cache/huggingface"]
+    ports: ["8001:8000"]
+
+  paddleocr-vl:
+    profiles: ["gpu"]
+    image: ${PADDLEOCR_VL_IMAGE:-ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlex/paddleocr-vl:latest}
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+    ports: ["8090:8080"]
+
+volumes:
+  pgdata:
+  seaweed:
+  hf-cache:

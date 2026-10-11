@@ -1,0 +1,34 @@
+# LiteLLM gateway. The application only knows logical model names (LLM_ROUTES in .env) and their privacy tier.
+# Privacy gate: steps that see personal data must use a paid-tier or self-hosted route in production.
+model_list:
+  # Gemini PAID tier (prompts are not used for training) - production steps with personal data
+  - model_name: gemini-3.5-flash-lite
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+  - model_name: gemini-3.8-flash
+    litellm_params:
+      model: gemini/gemini-3.8-flash
+      api_key: os.environ/GEMINI_API_KEY
+  # Gemini FREE tier - development on synthetic / de-identified documents only
+  - model_name: gemini-3.5-flash-lite-free
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_FREE_API_KEY
+  - model_name: gemini-3.8-flash-free
+    litellm_params:
+      model: gemini/gemini-3.8-flash
+      api_key: os.environ/GEMINI_FREE_API_KEY
+  # Self-hosted Qwen3.5 on vLLM (JSON-schema guided decoding) - personal data never leaves the network
+  - model_name: qwen3.5
+    litellm_params:
+      model: hosted_vllm/qwen3.5
+      api_base: http://vllm:8000/v1
+
+litellm_settings:
+  drop_params: true          # tolerate providers without json_schema response_format (the app falls back to json_object)
+  request_timeout: 60
+  num_retries: 2
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
